@@ -50,3 +50,12 @@ def test_destination_with_balanced_parens(requested, tmp_path):
     cli._make_image_downloader("doc", "https://yapit.md", tmp_path)("![a](https://example.com/a_(b).png)")
 
     assert requested == ["https://example.com/a_(b).png"]
+
+
+def test_escaped_destination_is_requested_unescaped(requested, tmp_path):
+    source = r"![a](https://upload.wikimedia.org/x/Mantle_\(geology\).png)"
+
+    out = cli._make_image_downloader("doc", "https://yapit.md", tmp_path)(source)
+
+    assert requested == ["https://upload.wikimedia.org/x/Mantle_(geology).png"]
+    assert _image(out).attrs["src"] == "./doc-1.png"

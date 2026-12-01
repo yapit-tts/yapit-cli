@@ -42,6 +42,7 @@ _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 _YAPIT_LISTEN_RE = re.compile(r"yapit\.md/listen/([0-9a-f-]{36})", re.IGNORECASE)
 # ![alt](destination "title"), the title in any CommonMark form: "…", '…' or (…)
 _IMAGE_RE = re.compile(r"""!\[([^\]]*)\]\(((?:\\.|[^()\\]|\([^()]*\))+?)(\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)""")
+_BACKSLASH_ESCAPE_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
 _PAGE_RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
 
 app = SubcommandApp()
@@ -461,12 +462,13 @@ def _make_image_downloader(slug: str, base_url: str, doc_dir: Path) -> Callable[
             if url.startswith("data:"):
                 return match.group(0)
 
-            if url.startswith("/"):
-                full_url = f"{base_url}{url}"
-            elif not url.startswith(("http://", "https://")):
+            target = _BACKSLASH_ESCAPE_RE.sub(r"\1", url)
+            if target.startswith("/"):
+                full_url = f"{base_url}{target}"
+            elif not target.startswith(("http://", "https://")):
                 return match.group(0)
             else:
-                full_url = url
+                full_url = target
 
             parsed = urlparse(full_url)
             orig_name = Path(parsed.path).name
