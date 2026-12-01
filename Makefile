@@ -1,6 +1,6 @@
-.PHONY: check format lint fix install dev clean build publish release-patch release-minor release-major
+.PHONY: check test format lint fix install dev clean build publish release-patch release-minor release-major
 
-check: lint
+check: lint test
 	@echo "All checks passed!"
 
 lint:
@@ -56,3 +56,6 @@ release-minor: check
 
 release-major: check
 	$(call bump_version,f"{a+1}.0.0")
+
+test:
+	uv run pytest
