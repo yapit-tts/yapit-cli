@@ -20,13 +20,13 @@ Examples:
 
 from __future__ import annotations
 
-import itertools
 import json as json_mod
 import os
 import re
 import sys
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
 from importlib.metadata import version as pkg_version
@@ -42,6 +42,7 @@ _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 _YAPIT_LISTEN_RE = re.compile(r"yapit\.md/listen/([0-9a-f-]{36})", re.IGNORECASE)
 # ![alt](destination "title"), the title in any CommonMark form: "…", '…' or (…)
 _IMAGE_RE = re.compile(r"""!\[([^\]]*)\]\(((?:\\.|[^()\\]|\([^()]*\))+?)(\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)""")
+_IMAGE_DOWNLOAD_WORKERS = 8
 _BACKSLASH_ESCAPE_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
 _PAGE_RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
 
@@ -424,56 +425,69 @@ def _slugify(title: str) -> str:
     return slug[:250] or "untitled"
 
 
-def _make_image_downloader(slug: str, base_url: str, doc_dir: Path) -> Callable[[str], str]:
-    """Create a reusable image downloader that renames images to <slug>-<N>.<ext>.
+def _image_source(url: str, base_url: str) -> str | None:
+    """The URL to download an image destination from, or None if it stays as written."""
+    if url.startswith("data:"):
+        return None
+    target = _BACKSLASH_ESCAPE_RE.sub(r"\1", url)
+    if target.startswith("/"):
+        target = f"{base_url}{target}"
+    elif not target.startswith(("http://", "https://")):
+        return None
+    if not Path(urlparse(target).path).name:
+        return None
+    return target
 
-    Returns a function that processes markdown, downloading and renaming images.
-    State (counter, seen URLs) is shared across calls so the same image gets the
-    same filename when referenced in both the main and annotated markdown.
+
+def _download_image(full_url: str, path: Path) -> bool:
+    try:
+        resp = httpx.get(full_url, timeout=15, follow_redirects=True)
+        resp.raise_for_status()
+    except httpx.HTTPError:
+        _err(f"warning: failed to download image {full_url}")
+        return False
+    path.write_bytes(resp.content)
+    return True
+
+
+def download_document_images(markdowns: list[str], slug: str, base_url: str, doc_dir: Path) -> list[str]:
+    """Download every image the markdowns reference to <slug>-<N>.<ext>, and point them there.
+
+    N counts distinct destinations in document order across all the markdowns,
+    so an image shared by the main and annotated markdown maps to one file.
     """
-    seen: dict[str, str] = {}
-    counter = itertools.count(1)
+    filenames: dict[str, tuple[str, str]] = {}
+    for markdown in markdowns:
+        for match in _IMAGE_RE.finditer(markdown):
+            url = match.group(2).strip()
+            full_url = _image_source(url, base_url)
+            if url in filenames or full_url is None:
+                continue
+            ext = Path(urlparse(full_url).path).suffix or ".png"
+            filenames[url] = (full_url, f"{slug}-{len(filenames) + 1}{ext}")
 
-    def download_images(markdown: str) -> str:
-        def replace_image(match: re.Match) -> str:
-            alt, url, title = match.group(1), match.group(2).strip(), match.group(3) or ""
+    total = len(filenames)
+    downloaded: set[str] = set()
+    with ThreadPoolExecutor(max_workers=_IMAGE_DOWNLOAD_WORKERS) as pool:
+        futures = {
+            pool.submit(_download_image, full_url, doc_dir / filename): url
+            for url, (full_url, filename) in filenames.items()
+        }
+        for done, future in enumerate(as_completed(futures), 1):
+            if future.result():
+                downloaded.add(futures[future])
+            if sys.stderr.isatty():
+                print(f"\rimages: {done}/{total}", end="\n" if done == total else "", file=sys.stderr, flush=True)
+            elif done == total:
+                _err(f"images: {done}/{total}")
 
-            if url in seen:
-                return f"![{alt}]({seen[url]}{title})"
+    def replace_image(match: re.Match) -> str:
+        alt, url, title = match.group(1), match.group(2).strip(), match.group(3) or ""
+        if url not in downloaded:
+            return match.group(0)
+        return f"![{alt}](./{filenames[url][1]}{title})"
 
-            if url.startswith("data:"):
-                return match.group(0)
-
-            target = _BACKSLASH_ESCAPE_RE.sub(r"\1", url)
-            if target.startswith("/"):
-                full_url = f"{base_url}{target}"
-            elif not target.startswith(("http://", "https://")):
-                return match.group(0)
-            else:
-                full_url = target
-
-            parsed = urlparse(full_url)
-            orig_name = Path(parsed.path).name
-            if not orig_name:
-                return match.group(0)
-
-            ext = Path(orig_name).suffix or ".png"
-            filename = f"{slug}-{next(counter)}{ext}"
-
-            try:
-                resp = httpx.get(full_url, timeout=15, follow_redirects=True)
-                resp.raise_for_status()
-                (doc_dir / filename).write_bytes(resp.content)
-                relative = f"./{filename}"
-                seen[url] = relative
-                return f"![{alt}]({relative}{title})"
-            except httpx.HTTPError:
-                _err(f"warning: failed to download image {full_url}")
-                return match.group(0)
-
-        return _IMAGE_RE.sub(replace_image, markdown)
-
-    return download_images
+    return [_IMAGE_RE.sub(replace_image, markdown) for markdown in markdowns]
 
 
 def _yaml_frontmatter(title: str | None, source_url: str | None, accessed: str | None) -> str:
@@ -512,10 +526,11 @@ def save_to_directory(
     doc_dir.mkdir(parents=True)
 
     if download_images:
-        dl = _make_image_downloader(slug, base_url, doc_dir)
-        md = dl(md)
-        if annotated_md:
-            annotated_md = dl(annotated_md)
+        md, *annotated = download_document_images(
+            [md, *([annotated_md] if annotated_md else [])], slug, base_url, doc_dir
+        )
+        if annotated:
+            annotated_md = annotated[0]
 
     frontmatter = _yaml_frontmatter(title, source_url, accessed)
     (doc_dir / f"{slug}.md").write_text(frontmatter + md, encoding="utf-8")
