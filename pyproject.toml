@@ -35,6 +35,8 @@ build-backend = "uv_build"
 dev = [
     "ruff>=0.15.12",
     "pre-commit>=4.6.0",
+    "pytest>=9.2.0",
+    "markdown-it-py>=4.3.0",
 ]
 
 [tool.ruff]

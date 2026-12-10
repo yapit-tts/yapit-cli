@@ -40,7 +40,9 @@ from tyro.extras import SubcommandApp
 
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 _YAPIT_LISTEN_RE = re.compile(r"yapit\.md/listen/([0-9a-f-]{36})", re.IGNORECASE)
-_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+# ![alt](destination "title"), the title in any CommonMark form: "…", '…' or (…)
+_IMAGE_RE = re.compile(r"""!\[([^\]]*)\]\(((?:\\.|[^()\\]|\([^()]*\))+?)(\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)""")
+_BACKSLASH_ESCAPE_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
 _PAGE_RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
 
 app = SubcommandApp()
@@ -452,20 +454,21 @@ def _make_image_downloader(slug: str, base_url: str, doc_dir: Path) -> Callable[
 
     def download_images(markdown: str) -> str:
         def replace_image(match: re.Match) -> str:
-            alt, url = match.group(1), match.group(2)
+            alt, url, title = match.group(1), match.group(2).strip(), match.group(3) or ""
 
             if url in seen:
-                return f"![{alt}]({seen[url]})"
+                return f"![{alt}]({seen[url]}{title})"
 
             if url.startswith("data:"):
                 return match.group(0)
 
-            if url.startswith("/"):
-                full_url = f"{base_url}{url}"
-            elif not url.startswith(("http://", "https://")):
+            target = _BACKSLASH_ESCAPE_RE.sub(r"\1", url)
+            if target.startswith("/"):
+                full_url = f"{base_url}{target}"
+            elif not target.startswith(("http://", "https://")):
                 return match.group(0)
             else:
-                full_url = url
+                full_url = target
 
             parsed = urlparse(full_url)
             orig_name = Path(parsed.path).name
@@ -481,7 +484,7 @@ def _make_image_downloader(slug: str, base_url: str, doc_dir: Path) -> Callable[
                 (doc_dir / filename).write_bytes(resp.content)
                 relative = f"./{filename}"
                 seen[url] = relative
-                return f"![{alt}]({relative})"
+                return f"![{alt}]({relative}{title})"
             except httpx.HTTPError:
                 _err(f"warning: failed to download image {full_url}")
                 return match.group(0)
