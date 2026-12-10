@@ -212,7 +212,6 @@ def create_from_url(
     doc_hash = prep["hash"]
     endpoint = prep["endpoint"]
     title = prep["metadata"].get("title")
-    content_hash = prep["content_hash"]
 
     _err(f"Creating document from {endpoint}...")
 
@@ -239,9 +238,7 @@ def create_from_url(
             data = resp.json()
             return data["id"], data.get("title") or title
 
-        extraction = resp.json()
-        poll_pages = pages if pages is not None else list(range(extraction["total_pages"]))
-        return _poll_extraction(client, extraction.get("extraction_id"), content_hash, ai, poll_pages, title)
+        return _poll_extraction(client, resp.json()["extraction_id"], title)
 
     _die(f"unexpected endpoint type: {endpoint}")
     raise AssertionError
@@ -276,7 +273,6 @@ def create_from_file(
     doc_hash = prep["hash"]
     endpoint = prep["endpoint"]
     title = prep["metadata"].get("title")
-    content_hash = prep["content_hash"]
 
     _err(f"Creating document from {endpoint}...")
 
@@ -293,9 +289,7 @@ def create_from_file(
             data = resp.json()
             return data["id"], data.get("title") or title
 
-        extraction = resp.json()
-        poll_pages = pages if pages is not None else list(range(extraction["total_pages"]))
-        return _poll_extraction(client, extraction.get("extraction_id"), content_hash, ai, poll_pages, title)
+        return _poll_extraction(client, resp.json()["extraction_id"], title)
 
     if endpoint == "website":
         if pages:
@@ -349,14 +343,7 @@ def _guess_content_type(path: Path) -> str:
     }.get(suffix, "application/octet-stream")
 
 
-def _poll_extraction(
-    client: httpx.Client,
-    extraction_id: str | None,
-    content_hash: str,
-    ai_transform: bool,
-    pages: list[int],
-    title: str | None,
-) -> tuple[str, str | None]:
+def _poll_extraction(client: httpx.Client, extraction_id: str, title: str | None) -> tuple[str, str | None]:
     """Poll extraction status until complete. Returns (doc_id, title)."""
     interval = 0.5
     max_interval = 3.0
@@ -366,12 +353,7 @@ def _poll_extraction(
         resp = _retry_request(
             client.post,
             "/v1/documents/extraction/status",
-            json={
-                "extraction_id": extraction_id,
-                "content_hash": content_hash,
-                "ai_transform": ai_transform,
-                "pages": pages,
-            },
+            json={"extraction_id": extraction_id},
             timeout=15,
         )
         _raise_for_status(resp)
