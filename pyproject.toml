@@ -4,7 +4,8 @@ version = "0.4.2"
 description = "CLI for yapit.md — fetch clean markdown from URLs and documents"
 readme = "README.md"
 requires-python = ">=3.14"
-license = "AGPL-3.0-only"
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Maximilian Wolf", email = "max@mwolf.dev" }]
 keywords = ["cli", "tts", "markdown", "document-extraction", "yapit"]
 classifiers = [
