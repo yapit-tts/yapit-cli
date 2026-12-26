@@ -33,6 +33,15 @@ yapit <doc-id> -o .
 echo "hello world" | yapit -
 ```
 
+## Colour scheme
+
+Yapit's appearance settings hold a prompt that has an AI write you a custom colour scheme. An agent with a shell can send the scheme to your account itself:
+
+```bash
+yapit set-scheme scheme.txt   # or "-" for stdin
+yapit get-scheme              # prints the scheme that is set
+```
+
 ## Auth
 
 Creating documents or accessing private docs requires a [yapit.md](https://yapit.md) account and an API token. Create one in your account settings, then:
