@@ -98,7 +98,7 @@ def _raise_for_status(resp: httpx.Response) -> None:
         pass
     if detail:
         _die(detail)
-    resp.raise_for_status()
+    _die(f"{resp.request.url} answered {resp.status_code} {resp.reason_phrase}")
 
 
 _MAX_RETRIES = 5
@@ -780,7 +780,7 @@ def _scheme_request(method: str, base_url: str, body: dict | None = None) -> dic
         )
     except httpx.TransportError as e:
         _die(f"cannot reach {base_url}: {e}")
-    if resp.status_code in (404, 405):
+    if resp.status_code == 404:
         _die(f"the Yapit server at {base_url} is too old to keep a custom scheme for an account")
     _raise_for_status(resp)
     return resp.json()
@@ -813,7 +813,7 @@ class SetSchemeArgs:
 def cmd_set_scheme(args: SetSchemeArgs) -> None:
     """Set your account's custom colour scheme from a file or stdin."""
     if args.input == "-":
-        text = sys.stdin.read()
+        text = sys.stdin.buffer.read().decode(errors="replace")
     else:
         try:
             text = Path(args.input).read_text(encoding="utf-8", errors="replace")
