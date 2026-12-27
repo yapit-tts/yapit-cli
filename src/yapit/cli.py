@@ -823,7 +823,7 @@ def cmd_set_scheme(args: SetSchemeArgs) -> None:
     sent = _scheme_request("PUT", _resolve_base_url(args.base_url), {"text": text})
     for line in (sent or {})["faint"]:
         _err(f"warning: {line}")
-    _err("Scheme set. A signed-in Yapit page wears it when it is next loaded or focused.")
+    _err("Scheme set. A signed-in Yapit page puts it on by itself, at the latest when you next look at it.")
 
 
 @dataclass
