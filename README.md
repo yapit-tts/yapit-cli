@@ -33,6 +33,15 @@ yapit <doc-id> -o .
 echo "hello world" | yapit -
 ```
 
+## Theme
+
+Yapit's appearance settings hold a prompt that has an AI write you a custom theme. An agent with a shell can send the theme to your account itself:
+
+```bash
+yapit set-theme theme.txt   # or "-" for stdin
+yapit get-theme             # prints the theme that is set
+```
+
 ## Auth
 
 Creating documents or accessing private docs requires a [yapit.md](https://yapit.md) account and an API token. Create one in your account settings, then:
