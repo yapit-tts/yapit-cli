@@ -5,7 +5,7 @@ import pytest
 
 from yapit import cli
 
-SCHEME = {"mode": "dark", "colours": {"background": "#101010", "text": "#f0f0f0"}}
+THEME = {"mode": "dark", "colours": {"background": "#101010", "text": "#f0f0f0"}}
 
 
 @pytest.fixture
@@ -42,22 +42,22 @@ def yapit(monkeypatch):
 
 
 @pytest.mark.parametrize("source", ["file", "stdin"])
-def test_a_scheme_is_sent_as_the_reader_of_the_token(server, yapit, tmp_path, capsys, monkeypatch, source):
-    server.answer = httpx.Response(200, json={**SCHEME, "faint": ["`text` is faint on `surface`"]})
+def test_a_theme_is_sent_as_the_reader_of_the_token(server, yapit, tmp_path, capsys, monkeypatch, source):
+    server.answer = httpx.Response(200, json={**THEME, "faint": ["`text` is faint on `surface`"]})
     for name in ("file", "stdin"):
         (tmp_path / name).write_bytes(b"caf\xe9 from " + name.encode())
     monkeypatch.setattr("sys.stdin", (tmp_path / "stdin").open(encoding="utf-8"))
 
-    yapit("set-scheme", str(tmp_path / "file") if source == "file" else "-")
+    yapit("set-theme", str(tmp_path / "file") if source == "file" else "-")
 
     (request,) = server.requests
     assert request.method == "PUT"
-    assert request.url == "https://yapit.test/api/v1/users/me/scheme"
+    assert request.url == "https://yapit.test/api/v1/users/me/theme"
     assert request.headers["authorization"] == "Bearer yapit_secret"
     assert json.loads(request.content) == {"text": f"caf\ufffd from {source}"}
     err = capsys.readouterr().err
     assert "warning: `text` is faint on `surface`" in err
-    assert "Scheme set" in err
+    assert "Theme set" in err
 
 
 @pytest.mark.parametrize(
@@ -65,7 +65,7 @@ def test_a_scheme_is_sent_as_the_reader_of_the_token(server, yapit, tmp_path, ca
     [
         (
             httpx.Response(
-                422, json={"detail": {"code": "SCHEME_REFUSED", "message": "`text: red` is bad.\nMissing: `error`."}}
+                422, json={"detail": {"code": "THEME_REFUSED", "message": "`text: red` is bad.\nMissing: `error`."}}
             ),
             "error: `text: red` is bad.\nMissing: `error`.\n",
         ),
@@ -73,44 +73,44 @@ def test_a_scheme_is_sent_as_the_reader_of_the_token(server, yapit, tmp_path, ca
         (httpx.Response(401, json={"detail": "not authenticated"}), "requires sign-in"),
         (
             httpx.Response(502, text="<html>"),
-            "https://yapit.test/api/v1/users/me/scheme answered 502 Bad Gateway",
+            "https://yapit.test/api/v1/users/me/theme answered 502 Bad Gateway",
         ),
         (httpx.ConnectError("refused"), "cannot reach https://yapit.test"),
     ],
-    ids=["refused scheme", "server without the route", "no sign-in", "proxy without a server", "server out of reach"],
+    ids=["refused theme", "server without the route", "no sign-in", "proxy without a server", "server out of reach"],
 )
 def test_a_failure_says_why_and_exits_non_zero(server, yapit, tmp_path, capsys, monkeypatch, answer, said):
     server.answer = answer
     if said == "requires sign-in":
         monkeypatch.delenv("YAPIT_TOKEN")
-    file = tmp_path / "scheme.txt"
+    file = tmp_path / "theme.txt"
     file.write_text("text: red")
 
     with pytest.raises(SystemExit) as stopped:
-        yapit("set-scheme", str(file))
+        yapit("set-theme", str(file))
 
     assert stopped.value.code == 1
     assert said in capsys.readouterr().err
 
 
-def test_the_scheme_that_is_set_is_printed_as_set_scheme_reads_it(server, yapit, capsys):
-    server.answer = httpx.Response(200, json={**SCHEME, "set_at": "2026-12-26T00:00:00+00:00"})
+def test_the_theme_that_is_set_is_printed_as_set_theme_reads_it(server, yapit, capsys):
+    server.answer = httpx.Response(200, json={**THEME, "set_at": "2026-12-26T00:00:00+00:00"})
 
-    yapit("get-scheme")
+    yapit("get-theme")
     assert capsys.readouterr().out == "mode: dark\nbackground: #101010\ntext: #f0f0f0\n"
     (request,) = server.requests
-    assert (request.method, request.url) == ("GET", "https://yapit.test/api/v1/users/me/scheme")
+    assert (request.method, request.url) == ("GET", "https://yapit.test/api/v1/users/me/theme")
     assert request.headers["authorization"] == "Bearer yapit_secret"
 
-    yapit("get-scheme", "--json")
-    assert json.loads(capsys.readouterr().out) == SCHEME
+    yapit("get-theme", "--json")
+    assert json.loads(capsys.readouterr().out) == THEME
 
 
-def test_no_scheme_set_is_empty_stdout_or_null(server, yapit, capsys):
-    yapit("get-scheme")
+def test_no_theme_set_is_empty_stdout_or_null(server, yapit, capsys):
+    yapit("get-theme")
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "No custom scheme" in captured.err
+    assert "No custom theme" in captured.err
 
-    yapit("get-scheme", "--json")
+    yapit("get-theme", "--json")
     assert capsys.readouterr().out == "null\n"
