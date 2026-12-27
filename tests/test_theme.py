@@ -69,7 +69,7 @@ def test_a_theme_is_sent_as_the_reader_of_the_token(server, yapit, tmp_path, cap
             ),
             "error: `text: red` is bad.\nMissing: `error`.\n",
         ),
-        (httpx.Response(404, json={"detail": "Not Found"}), "server at https://yapit.test is too old"),
+        (httpx.Response(404, json={"detail": "Not Found"}), "server at https://yapit.test is too old to keep a custom theme"),
         (httpx.Response(401, json={"detail": "not authenticated"}), "requires sign-in"),
         (
             httpx.Response(502, text="<html>"),
