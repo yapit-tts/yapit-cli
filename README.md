@@ -33,13 +33,13 @@ yapit <doc-id> -o .
 echo "hello world" | yapit -
 ```
 
-## Colour scheme
+## Theme
 
-Yapit's appearance settings hold a prompt that has an AI write you a custom colour scheme. An agent with a shell can send the scheme to your account itself:
+Yapit's appearance settings hold a prompt that has an AI write you a custom theme. An agent with a shell can send the theme to your account itself:
 
 ```bash
-yapit set-scheme scheme.txt   # or "-" for stdin
-yapit get-scheme              # prints the scheme that is set
+yapit set-theme theme.txt   # or "-" for stdin
+yapit get-theme             # prints the theme that is set
 ```
 
 ## Auth

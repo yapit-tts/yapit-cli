@@ -1,4 +1,4 @@
-"""Fetch clean markdown from yapit.md documents, URLs, and local files, and set your colour scheme.
+"""Fetch clean markdown from yapit.md documents, URLs, and local files, and set your theme.
 
 Auth: set YAPIT_TOKEN to an API token from your yapit.md account settings.
 Shared documents can be fetched without auth. Creating documents
@@ -13,7 +13,7 @@ Examples:
     yapit fetch paper.pdf --ai -o .
     yapit list
     yapit list --json | jq '.[].title'
-    yapit set-scheme scheme.txt
+    yapit set-theme theme.txt
 
     # Self-hosted
     YAPIT_BASE_URL=http://localhost yapit fetch paper.pdf
@@ -770,48 +770,48 @@ def cmd_list(args: ListArgs) -> None:
         print(f"{title:<{max_title}}  {r['url']}")
 
 
-# --- Custom colour scheme ---
+# --- Custom theme ---
 
 
-def _scheme_request(method: str, base_url: str, body: dict | None = None) -> dict | None:
+def _theme_request(method: str, base_url: str, body: dict | None = None) -> dict | None:
     try:
         resp = httpx.request(
-            method, f"{base_url}/api/v1/users/me/scheme", headers=_auth_headers(_token()), json=body, timeout=30
+            method, f"{base_url}/api/v1/users/me/theme", headers=_auth_headers(_token()), json=body, timeout=30
         )
     except httpx.TransportError as e:
         _die(f"cannot reach {base_url}: {e}")
     if resp.status_code == 404:
-        _die(f"the Yapit server at {base_url} is too old to keep a custom scheme for an account")
+        _die(f"the Yapit server at {base_url} is too old to keep a custom theme for an account")
     _raise_for_status(resp)
     return resp.json()
 
 
 @dataclass
-class SetSchemeArgs:
-    """Set your account's custom colour scheme from a file or stdin.
+class SetThemeArgs:
+    """Set your account's custom theme from a file or stdin.
 
-    The file holds the mode and thirteen colours, one per line, as hex, rgb(), hsl() or oklch() with plain numbers. Text around them is ignored. `yapit get-scheme` prints one in this format.
+    The file holds the mode and thirteen colours, one per line, as hex, rgb(), hsl() or oklch() with plain numbers. Text around them is ignored. `yapit get-theme` prints one in this format.
 
-    A scheme the server refuses leaves the one you have: the reasons go to stderr and the exit code is 1. Text that is faint on its background is a warning, and the scheme is set.
+    A theme the server refuses leaves the one you have: the reasons go to stderr and the exit code is 1. Text that is faint on its background is a warning, and the theme is set.
 
     Needs YAPIT_TOKEN, unless the server runs without auth.
 
     Examples:
 
-        yapit set-scheme scheme.txt
-        yapit get-scheme | sed 's/^primary: .*/primary: #e0a030/' | yapit set-scheme -
+        yapit set-theme theme.txt
+        yapit get-theme | sed 's/^primary: .*/primary: #e0a030/' | yapit set-theme -
     """
 
     input: Annotated[str, tyro.conf.Positional]
-    """File holding the scheme. Use "-" for stdin."""
+    """File holding the theme. Use "-" for stdin."""
 
     base_url: str = ""
     """Yapit instance URL. Default: https://yapit.md. Env: YAPIT_BASE_URL."""
 
 
-@app.command(name="set-scheme")
-def cmd_set_scheme(args: SetSchemeArgs) -> None:
-    """Set your account's custom colour scheme from a file or stdin."""
+@app.command(name="set-theme")
+def cmd_set_theme(args: SetThemeArgs) -> None:
+    """Set your account's custom theme from a file or stdin."""
     if args.input == "-":
         text = sys.stdin.buffer.read().decode(errors="replace")
     else:
@@ -820,15 +820,15 @@ def cmd_set_scheme(args: SetSchemeArgs) -> None:
         except OSError as e:
             _die(f"failed to read {args.input!r}: {e}")
 
-    sent = _scheme_request("PUT", _resolve_base_url(args.base_url), {"text": text})
+    sent = _theme_request("PUT", _resolve_base_url(args.base_url), {"text": text})
     for line in (sent or {})["faint"]:
         _err(f"warning: {line}")
-    _err("Scheme set. A signed-in Yapit page puts it on by itself, at the latest when you next look at it.")
+    _err("Theme set. A signed-in Yapit page puts it on by itself, at the latest when you next look at it.")
 
 
 @dataclass
-class GetSchemeArgs:
-    """Print your account's custom colour scheme, in the format set-scheme reads.
+class GetThemeArgs:
+    """Print your account's custom theme, in the format set-theme reads.
 
     With none set, stdout stays empty and the exit code is 0.
 
@@ -838,8 +838,8 @@ class GetSchemeArgs:
 
     Examples:
 
-        yapit get-scheme > scheme.txt
-        yapit get-scheme --json | jq -r .colours.primary
+        yapit get-theme > theme.txt
+        yapit get-theme --json | jq -r .colours.primary
     """
 
     json: bool = False
@@ -849,17 +849,17 @@ class GetSchemeArgs:
     """Yapit instance URL. Default: https://yapit.md. Env: YAPIT_BASE_URL."""
 
 
-@app.command(name="get-scheme")
-def cmd_get_scheme(args: GetSchemeArgs) -> None:
-    """Print your account's custom colour scheme."""
-    scheme = _scheme_request("GET", _resolve_base_url(args.base_url))
+@app.command(name="get-theme")
+def cmd_get_theme(args: GetThemeArgs) -> None:
+    """Print your account's custom theme."""
+    theme = _theme_request("GET", _resolve_base_url(args.base_url))
     if args.json:
-        print(json_mod.dumps(scheme and {"mode": scheme["mode"], "colours": scheme["colours"]}, indent=2))
-    elif scheme is None:
-        _err("No custom scheme is set.")
+        print(json_mod.dumps(theme and {"mode": theme["mode"], "colours": theme["colours"]}, indent=2))
+    elif theme is None:
+        _err("No custom theme is set.")
     else:
-        print(f"mode: {scheme['mode']}")
-        for name, colour in scheme["colours"].items():
+        print(f"mode: {theme['mode']}")
+        for name, colour in theme["colours"].items():
             print(f"{name}: {colour}")
 
 
